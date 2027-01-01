@@ -10,7 +10,7 @@ from .config_store import ConfigStore
 from .downloader import list_downloaded_files, run_download_batch
 from .log_manager import LogManager, now_jst
 
-RunMode = Literal["startup", "scheduled", "manual", "single"]
+RunMode = Literal["startup", "scheduled", "manual", "single", "adhoc"]
 
 
 def compute_next_run(run_time: str, now: datetime | None = None) -> str:
@@ -152,6 +152,45 @@ class DownloadScheduler:
             )
             self._worker_thread.start()
             return True, f"ダウンロードチェックを開始しました（{len(selected)}番組）"
+
+    def trigger_adhoc(
+        self,
+        *,
+        url: str,
+        folder: str = "",
+        program_name: str = "",
+        use_archive: bool = False,
+    ) -> tuple[bool, str]:
+        with self._lock:
+            if self._running:
+                return False, "現在ダウンロード処理を実行中です。完了または停止後に再実行してください。"
+
+            cfg = self._store.get_effective_config()
+            clean_url = url.strip()
+            clean_folder = folder.strip()
+            item = {
+                "id": "adhoc",
+                "url": clean_url,
+                "folder": clean_folder,
+                "program_name": program_name.strip(),
+                "auto_folder": not bool(clean_folder),
+                "use_archive": bool(use_archive),
+            }
+
+            self._running = True
+            self._cancel_run_event.clear()
+            self._current_mode = "adhoc"
+            self._current_program = clean_folder or clean_url
+            self._started_at = now_jst().strftime("%Y-%m-%d %H:%M:%S")
+
+            self._worker_thread = threading.Thread(
+                target=self._run_worker,
+                args=([item], cfg, "adhoc"),
+                name="radiko-worker",
+                daemon=True,
+            )
+            self._worker_thread.start()
+            return True, f"単発ダウンロードを開始しました（{clean_folder or clean_url}）"
 
     def _run_worker(self, programs: list[dict[str, Any]], cfg: dict[str, Any], mode: RunMode) -> None:
         summary: dict[str, Any] = {}

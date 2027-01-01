@@ -404,6 +404,51 @@ code {
   gap: 8px;
 }
 
+/* Ad-hoc Single Download Card */
+.adhoc-card {
+  margin-bottom: 22px;
+  border-color: rgba(16, 185, 129, 0.28);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.06) 0%, rgba(30, 41, 59, 0.92) 48%);
+}
+
+.adhoc-header {
+  margin-bottom: 12px;
+}
+
+.adhoc-url-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.adhoc-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.form-group.compact {
+  margin-bottom: 0;
+}
+
+.form-group.compact label {
+  font-size: 0.78rem;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+}
+
+.input-field-sm {
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+
+.adhoc-check-wrap {
+  padding-bottom: 8px;
+  white-space: nowrap;
+}
+
 /* Program Cards */
 .program-list {
   display: grid;
@@ -879,8 +924,15 @@ code {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .split-grid,
-  .settings-grid {
+  .settings-grid,
+  .adhoc-options-grid {
     grid-template-columns: 1fr;
+  }
+  .adhoc-url-row {
+    grid-template-columns: 1fr;
+  }
+  .adhoc-check-wrap {
+    padding-bottom: 0;
   }
 }
 

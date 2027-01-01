@@ -19,6 +19,7 @@ from .downloader import (
 )
 from .log_manager import LogManager
 from .models import (
+    AdhocDownloadRequest,
     ArchiveDeleteRequest,
     ProbeRequest,
     ProbeResponse,
@@ -159,6 +160,20 @@ def api_run(payload: RunRequest | None = None) -> dict[str, Any]:
     ok, msg = scheduler.trigger_run(mode="manual", program_id=program_id)
     if not ok:
         raise HTTPException(status_code=409, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/download-once")
+def api_download_once(payload: AdhocDownloadRequest) -> dict[str, Any]:
+    ok, msg = scheduler.trigger_adhoc(
+        url=payload.url,
+        folder=payload.folder,
+        program_name=payload.program_name,
+        use_archive=payload.use_archive,
+    )
+    if not ok:
+        raise HTTPException(status_code=409, detail=msg)
+    log_manager.info(f"単発ダウンロードを受け付けました: {payload.folder or '(自動)'} ({payload.url})")
     return {"ok": True, "message": msg}
 
 

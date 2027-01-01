@@ -75,6 +75,60 @@
       <main class="main-content">
         <!-- 番組管理タブ -->
         <section id="tab-programs" class="tab-panel active" role="tabpanel">
+          <div class="card adhoc-card">
+            <div class="card-header adhoc-header">
+              <div>
+                <h2>単発ダウンロード（URL指定）</h2>
+                <p class="panel-desc">タイムフリーの個別 URL を指定して、定期登録せずに今すぐ <code>.m4a</code> で保存します。</p>
+              </div>
+            </div>
+            <form id="adhocForm" class="adhoc-form">
+              <div class="adhoc-url-row">
+                <input
+                  id="adhocUrlInput"
+                  class="input"
+                  type="url"
+                  required
+                  placeholder="https://radiko.jp/#!/ts/BAYFM78/20261231190000"
+                  aria-label="単発ダウンロード用 radiko URL"
+                />
+                <button id="adhocProbeBtn" class="btn btn-secondary" type="button">情報取得</button>
+                <button id="adhocDownloadBtn" class="btn btn-primary" type="submit">今すぐダウンロード</button>
+              </div>
+              <div class="adhoc-options-grid">
+                <div class="form-group compact">
+                  <label for="adhocFolderInput">保存先フォルダ名（任意）</label>
+                  <input
+                    id="adhocFolderInput"
+                    class="input input-field-sm"
+                    type="text"
+                    maxlength="120"
+                    list="adhocFolderSuggestions"
+                    placeholder="空欄なら番組名から自動作成"
+                  />
+                  <datalist id="adhocFolderSuggestions"></datalist>
+                </div>
+                <div class="form-group compact">
+                  <label for="adhocProgramNameInput">番組名オーバーライド（任意）</label>
+                  <input
+                    id="adhocProgramNameInput"
+                    class="input input-field-sm"
+                    type="text"
+                    maxlength="120"
+                    placeholder="空欄なら自動取得"
+                  />
+                </div>
+                <div class="adhoc-check-wrap">
+                  <label class="checkbox-inline" title="オフにすると過去に取得済みのIDでも強制的に再取得します">
+                    <input id="adhocUseArchiveInput" type="checkbox" />
+                    アーカイブに記録する
+                  </label>
+                </div>
+              </div>
+              <p id="adhocProbeText" class="help-text">URL を貼って「今すぐダウンロード」だけでも保存できます。事前に「情報取得」を押すと番組名や放送日を確認できます。</p>
+            </form>
+          </div>
+
           <div class="panel-header">
             <div>
               <h2>登録番組一覧</h2>

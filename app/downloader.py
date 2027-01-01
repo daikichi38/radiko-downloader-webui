@@ -99,6 +99,7 @@ def finalize_and_move(
     program_override: str,
     download_root: Path,
     logger: LogManager,
+    auto_folder: bool = False,
 ) -> dict[str, Any] | None:
     """ダウンロード済み音声ファイルを Emby 向け命名・MP4 タグ付きで配置する。"""
     with info_path.open("r", encoding="utf-8") as f:
@@ -131,6 +132,8 @@ def finalize_and_move(
         or info.get("album")
         or info.get("playlist_title")
         or target_folder
+        or info.get("title")
+        or "radiko"
     )
     program_name = sanitize_filename(str(raw_program))
     episode_title = str(info.get("title") or program_name)
@@ -142,7 +145,8 @@ def finalize_and_move(
 
     tagged_title = f"{iso_date} {episode_title}"
     out_filename = f"S{yyyy}E{mmdd}.{program_name}_{iso_date}.m4a"
-    safe_folder = sanitize_filename(target_folder)
+    resolved_folder = str(raw_program) if (auto_folder or not target_folder.strip()) else target_folder
+    safe_folder = sanitize_filename(resolved_folder)
     dest_dir = download_root / safe_folder
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = dest_dir / out_filename
@@ -298,16 +302,20 @@ def run_download_batch(
             break
 
         url = str(prog.get("url") or "").strip()
-        folder = str(prog.get("folder") or "radiko").strip() or "radiko"
+        auto_folder = bool(prog.get("auto_folder", False))
+        raw_folder = str(prog.get("folder") or "").strip()
+        folder = raw_folder if raw_folder else ("" if auto_folder else "radiko")
+        display_label = folder or url
         prog_override = str(prog.get("program_name") or "").strip()
+        use_archive = bool(prog.get("use_archive", True))
         if not url:
             continue
 
         summary["checked"] += 1
         if on_program_change:
-            on_program_change(folder)
+            on_program_change(display_label)
 
-        logger.info(f"--- 確認中: {folder} ({url}) ---")
+        logger.info(f"--- 確認中: {display_label} ({url}) ---")
 
         if work_dir.exists():
             shutil.rmtree(work_dir, ignore_errors=True)
@@ -323,7 +331,6 @@ def run_download_batch(
         ydl_opts: dict[str, Any] = {
             "format": "bestaudio/best",
             "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
-            "download_archive": str(archive_path),
             "writeinfojson": True,
             "writethumbnail": True,
             "ignoreerrors": True,
@@ -344,6 +351,8 @@ def run_download_batch(
                 },
             ],
         }
+        if use_archive:
+            ydl_opts["download_archive"] = str(archive_path)
         if has_premium:
             ydl_opts["username"] = radiko_email
             ydl_opts["password"] = radiko_password
@@ -362,17 +371,18 @@ def run_download_batch(
                     program_override=prog_override,
                     download_root=download_root,
                     logger=logger,
+                    auto_folder=auto_folder,
                 )
                 if item:
                     summary["downloaded"] += 1
                     summary["items"].append(item)
         except DownloadCancelled:
             summary["cancelled"] = True
-            logger.warn(f"停止リクエストにより「{folder}」の処理を中断しました")
+            logger.warn(f"停止リクエストにより「{display_label}」の処理を中断しました")
             break
         except Exception as exc:
             summary["errors"] += 1
-            logger.error(f"{folder} の処理中にエラー: {exc}")
+            logger.error(f"{display_label} の処理中にエラー: {exc}")
         finally:
             summary["skipped"] += yt_stats.get("skipped", 0)
             summary["errors"] += yt_stats.get("errors", 0)
@@ -447,15 +457,20 @@ def probe_program_url(url: str, cfg: dict[str, Any]) -> dict[str, Any]:
         title = str(info.get("title") or info.get("playlist_title") or "").strip()
         series = str(info.get("series") or info.get("album") or title).strip()
         entries = info.get("entries")
+        release_date = ""
         if isinstance(entries, list):
             episode_count = len([e for e in entries if e])
         else:
             episode_count = 1
+            if info.get("timestamp") or info.get("release_timestamp") or info.get("release_date") or info.get("upload_date"):
+                ymd = extract_jst_date_str(info)
+                release_date = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
         suggested = sanitize_filename(series or title) if (series or title) else ""
         return {
             "ok": True,
             "title": title,
             "series": series,
+            "release_date": release_date,
             "episode_count": episode_count,
             "suggested_folder": suggested,
             "error": "",

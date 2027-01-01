@@ -120,9 +120,38 @@ class ProbeResponse(BaseModel):
     ok: bool
     title: str = ""
     series: str = ""
+    release_date: str = ""
     episode_count: int = 0
     suggested_folder: str = ""
     error: str = ""
+
+
+class AdhocDownloadRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=500)
+    folder: str = Field(default="", max_length=120)
+    program_name: str = Field(default="", max_length=120)
+    use_archive: bool = Field(default=False)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        v = value.strip()
+        if not (v.startswith("https://") or v.startswith("http://")):
+            raise ValueError("URLは http:// または https:// で始めてください")
+        return v
+
+    @field_validator("folder")
+    @classmethod
+    def validate_folder(cls, value: str) -> str:
+        v = value.strip()
+        if v in {".", ".."}:
+            raise ValueError("使用できないフォルダ名です")
+        return v
+
+    @field_validator("program_name")
+    @classmethod
+    def strip_program_name(cls, value: str) -> str:
+        return value.strip()
 
 
 class ArchiveDeleteRequest(BaseModel):
@@ -141,7 +170,7 @@ class RunRequest(BaseModel):
 class StatusResponse(BaseModel):
     running: bool
     stop_requested: bool
-    current_mode: Optional[Literal["startup", "scheduled", "manual", "single"]] = None
+    current_mode: Optional[Literal["startup", "scheduled", "manual", "single", "adhoc"]] = None
     current_program: Optional[str] = None
     started_at: Optional[str] = None
     last_finished_at: Optional[str] = None

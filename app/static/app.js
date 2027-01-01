@@ -152,12 +152,24 @@
     }
   }
 
+  function updateFolderSuggestions(programs) {
+    const datalist = $("adhocFolderSuggestions");
+    if (!datalist) return;
+    const folders = Array.from(
+      new Set((programs || []).map((p) => p.sanitized_folder || p.folder).filter(Boolean))
+    );
+    datalist.innerHTML = folders
+      .map((f) => `<option value="${escapeHtml(f)}"></option>`)
+      .join("");
+  }
+
   // ---------- Programs ----------
   async function loadPrograms() {
     const container = $("programList");
     try {
       const programs = await api("/api/programs");
       state.programs = programs;
+      updateFolderSuggestions(programs);
 
       if (!programs.length) {
         container.innerHTML = `<div class="empty-state">登録されている番組がありません。「＋ 番組を追加」から radiko URL を登録してください。</div>`;
@@ -253,6 +265,76 @@
     } finally {
       btn.disabled = false;
       btn.textContent = "情報取得";
+    }
+  }
+
+  async function handleAdhocProbe() {
+    const url = $("adhocUrlInput").value.trim();
+    if (!url) {
+      showToast("先に URL を入力してください", "warn");
+      return;
+    }
+    const btn = $("adhocProbeBtn");
+    btn.disabled = true;
+    btn.textContent = "取得中...";
+    $("adhocProbeText").textContent = "radiko から番組情報を取得しています...";
+    try {
+      const res = await api("/api/programs/probe", {
+        method: "POST",
+        body: JSON.stringify({ url }),
+      });
+      if (res.ok) {
+        if (!$("adhocFolderInput").value.trim() && res.suggested_folder) {
+          $("adhocFolderInput").value = res.suggested_folder;
+        }
+        const label = res.title || res.series || "取得完了";
+        const datePart = res.release_date ? ` / 放送日: ${res.release_date}` : "";
+        const countPart = res.episode_count > 1 ? ` / 検出エピソード数: ${res.episode_count}` : "";
+        $("adhocProbeText").textContent = `取得成功: ${label}${datePart}${countPart}`;
+        showToast("番組情報を取得しました");
+      } else {
+        $("adhocProbeText").textContent = `取得失敗: ${res.error}`;
+        showToast("番組情報の取得に失敗しました", "warn");
+      }
+    } catch (err) {
+      $("adhocProbeText").textContent = `取得エラー: ${err.message}`;
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "情報取得";
+    }
+  }
+
+  async function handleAdhocDownload(e) {
+    e.preventDefault();
+    const url = $("adhocUrlInput").value.trim();
+    if (!url) {
+      showToast("URL を入力してください", "warn");
+      return;
+    }
+    const payload = {
+      url,
+      folder: $("adhocFolderInput").value.trim(),
+      program_name: $("adhocProgramNameInput").value.trim(),
+      use_archive: $("adhocUseArchiveInput").checked,
+    };
+
+    const btn = $("adhocDownloadBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/download-once", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      showToast(res.message);
+      $("adhocUrlInput").value = "";
+      $("adhocProbeText").textContent = "単発ダウンロードを開始しました。進捗は「実行ログ」タブで確認できます。";
+      await loadStatus();
+      switchTab("logs");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -515,6 +597,9 @@
         showToast(err.message, "error");
       }
     });
+
+    $("adhocProbeBtn").addEventListener("click", handleAdhocProbe);
+    $("adhocForm").addEventListener("submit", handleAdhocDownload);
 
     $("addProgramBtn").addEventListener("click", () => openProgramModal(null));
     $("probeUrlBtn").addEventListener("click", handleProbeUrl);
