@@ -312,7 +312,7 @@
           : "";
         const datePart = dtStr ? ` / 放送日時: ${dtStr}` : "";
         const multiPart = urls.length > 1 ? `（指定URL: 計${urls.length}件）` : "";
-        const countPart = res.episode_count > 1 ? ` / 検出エピソード数: ${res.episode_count}` : "";
+        const countPart = res.episode_count > 1 ? ` / 掲載エピソード数: ${res.episode_count}件` : "";
         $("adhocProbeText").textContent = `取得成功: ${label}${datePart}${countPart}${multiPart}`;
         showToast("番組情報を取得しました");
       } else {

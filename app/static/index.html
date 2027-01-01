@@ -79,7 +79,7 @@
             <div class="card-header adhoc-header">
               <div>
                 <h2>単発ダウンロード（URL指定）</h2>
-                <p class="panel-desc">タイムフリーの個別 URL を1行1件で複数まとめて指定できます。分割配信の長時間番組も放送時間（<code>_HHMM</code>）付きで別ファイルとして保存されます。</p>
+                <p class="panel-desc">タイムフリーの個別 URL（<code>/#!/ts/...</code>）と放送回一覧ページ（<code>/r_seasons/...</code>）の両方に対応し、一覧ページの場合は掲載されている全エピソードを一括保存します。分割配信も放送時間（<code>_HHMM</code>）付きで別ファイルとして保存されます。</p>
               </div>
               <span id="adhocUrlCount" class="pill">0 件</span>
             </div>
@@ -90,7 +90,7 @@
                   class="input adhoc-textarea"
                   rows="3"
                   required
-                  placeholder="https://radiko.jp/#!/ts/BAYFM78/20261231190000&#10;https://radiko.jp/#!/ts/BAYFM78/20261231200000&#10;https://radiko.jp/#!/ts/BAYFM78/20261231210000"
+                  placeholder="https://radiko.jp/r_seasons/10018148&#10;https://radiko.jp/#!/ts/BAYFM78/20261231190000&#10;https://radiko.jp/#!/ts/BAYFM78/20261231200000"
                   aria-label="単発ダウンロード用 radiko URL（複数行対応）"
                 ></textarea>
                 <div class="adhoc-url-actions">
@@ -128,7 +128,7 @@
                   </label>
                 </div>
               </div>
-              <p id="adhocProbeText" class="help-text">1行に1URL（改行・スペース・カンマ区切り対応）で複数同時指定できます。ファイル名には <code>YYYY-MM-DD_HHMM</code> が付与されます。</p>
+              <p id="adhocProbeText" class="help-text">1行に1URL（改行・スペース・カンマ区切り対応）で複数同時指定できます。一覧ページ指定時も、リトライ時は成功済み回を自動でスキップします。</p>
             </form>
           </div>
 
