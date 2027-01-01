@@ -28,16 +28,41 @@ except ImportError:  # pragma: no cover
 
 
 AUDIO_EXTS = ("m4a", "aac", "mp4", "ts", "mp3")
+MAX_DOWNLOAD_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = (5, 12)
+BATCH_COOLDOWN_SECONDS = 2
+
+TRANSIENT_ERROR_PATTERNS = (
+    "http error 502",
+    "http error 503",
+    "http error 504",
+    "http error 429",
+    "bad gateway",
+    "gateway timeout",
+    "service unavailable",
+    "temporarily unavailable",
+    "url must be a string",
+    "failed to get dr-wowza",
+    "timed out",
+    "connection reset",
+    "remote end closed",
+    "incomplete read",
+)
 
 
 class DownloadCancelled(Exception):
     """Raised when the user requests cancellation of an active run."""
 
 
+def _is_transient_error(text: str) -> bool:
+    low = text.lower()
+    return any(pat in low for pat in TRANSIENT_ERROR_PATTERNS)
+
+
 class _YtDlpLogger:
     """Routes yt-dlp log lines into LogManager with smart classification."""
 
-    def __init__(self, logger: LogManager, has_premium: bool, stats: dict[str, int]) -> None:
+    def __init__(self, logger: LogManager, has_premium: bool, stats: dict[str, Any]) -> None:
         self._logger = logger
         self._has_premium = has_premium
         self._stats = stats
@@ -67,6 +92,10 @@ class _YtDlpLogger:
         text = str(msg).strip()
         if not text:
             return
+        if _is_transient_error(text):
+            self._stats["transient_error"] = True
+        if "dr-wowza" in text.lower():
+            self._stats["dr_wowza_failed"] = True
         self._logger.warn(text)
 
     def error(self, msg: str) -> None:
@@ -74,10 +103,14 @@ class _YtDlpLogger:
         if not text:
             return
         if "only available with a Timefree 30 subscription" in text and not self._has_premium:
-            self._stats["skipped"] = self._stats.get("skipped", 0) + 1
+            self._stats["skipped"] = int(self._stats.get("skipped", 0)) + 1
             self._logger.skip(f"タイムフリー30対象外のためスキップ: {text}")
             return
-        self._stats["errors"] = self._stats.get("errors", 0) + 1
+        if _is_transient_error(text):
+            self._stats["transient_error"] = True
+        if "dr-wowza" in text.lower():
+            self._stats["dr_wowza_failed"] = True
+        self._stats["errors"] = int(self._stats.get("errors", 0)) + 1
         self._logger.error(text)
 
 
@@ -146,6 +179,8 @@ def finalize_and_move(
     download_root: Path,
     logger: LogManager,
     auto_folder: bool = False,
+    use_archive: bool = True,
+    will_retry: bool = False,
 ) -> dict[str, Any] | None:
     """ダウンロード済み音声ファイルを Emby 向け命名・MP4 タグ付きで配置する。"""
     with info_path.open("r", encoding="utf-8") as f:
@@ -166,10 +201,15 @@ def finalize_and_move(
             break
 
     if not audio_file:
-        logger.warn(
-            f"有効な音声ファイルが見つかりません（0Bまたは欠損）: {video_id} "
-            f"— 再取得したい場合はアーカイブタブから該当IDを削除してください"
-        )
+        if will_retry:
+            logger.warn(f"音声ファイルが取得できなかったため再試行します: {video_id}")
+        elif use_archive:
+            logger.warn(
+                f"有効な音声ファイルが見つかりません（0Bまたは欠損）: {video_id} "
+                f"— 再取得したい場合はアーカイブタブから該当IDを削除してください"
+            )
+        else:
+            logger.warn(f"有効な音声ファイルが見つかりません（0Bまたは欠損）: {video_id}")
         return None
 
     raw_program = (
@@ -347,21 +387,29 @@ def run_download_batch(
 
     logger.info(f"=== チェック開始 ({len(programs)}番組) ===")
 
-    for prog in programs:
+    for idx, prog in enumerate(programs):
         if stop_event.is_set():
             summary["cancelled"] = True
             logger.warn("停止リクエストを受信したため、チェックを中断しました")
             break
 
         url = str(prog.get("url") or "").strip()
+        if not url:
+            continue
+
+        # 連続リクエストによる radiko 側の一時エラー (502 等) を軽減
+        if idx > 0:
+            if stop_event.wait(BATCH_COOLDOWN_SECONDS):
+                summary["cancelled"] = True
+                logger.warn("停止リクエストを受信したため、チェックを中断しました")
+                break
+
         auto_folder = bool(prog.get("auto_folder", False))
         raw_folder = str(prog.get("folder") or "").strip()
         folder = raw_folder if raw_folder else ("" if auto_folder else "radiko")
         display_label = folder or url
         prog_override = str(prog.get("program_name") or "").strip()
         use_archive = bool(prog.get("use_archive", True))
-        if not url:
-            continue
 
         summary["checked"] += 1
         if on_program_change:
@@ -369,77 +417,146 @@ def run_download_batch(
 
         logger.info(f"--- 確認中: {display_label} ({url}) ---")
 
-        if work_dir.exists():
-            shutil.rmtree(work_dir, ignore_errors=True)
-        work_dir.mkdir(parents=True, exist_ok=True)
+        prefer_smartstream = False
+        final_skipped = 0
+        final_errors = 0
 
-        yt_stats: dict[str, int] = {"skipped": 0, "errors": 0}
-        yt_logger = _YtDlpLogger(logger, has_premium=has_premium, stats=yt_stats)
-
-        def _progress_hook(_d: dict[str, Any]) -> None:
+        for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
             if stop_event.is_set():
-                raise DownloadCancelled()
+                summary["cancelled"] = True
+                break
 
-        ydl_opts: dict[str, Any] = {
-            "format": "bestaudio/best",
-            "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
-            "writeinfojson": True,
-            "writethumbnail": True,
-            "ignoreerrors": True,
-            "quiet": True,
-            "no_warnings": True,
-            "noprogress": True,
-            "logger": yt_logger,
-            "progress_hooks": [_progress_hook],
-            "postprocessors": [
-                {
-                    "key": "FFmpegMetadata",
-                    "add_chapters": True,
-                    "add_metadata": True,
-                },
-                {
-                    "key": "EmbedThumbnail",
-                    "already_have_thumbnail": True,
-                },
-            ],
-        }
-        if use_archive:
-            ydl_opts["download_archive"] = str(archive_path)
-        if has_premium:
-            ydl_opts["username"] = radiko_email
-            ydl_opts["password"] = radiko_password
-
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([url])
-
-            for info_file in sorted(work_dir.glob("*.info.json")):
-                if stop_event.is_set():
+            if attempt > 1:
+                delay = RETRY_BACKOFF_SECONDS[min(attempt - 2, len(RETRY_BACKOFF_SECONDS) - 1)]
+                fallback_note = "（smartstream優先で再試行）" if prefer_smartstream else ""
+                logger.warn(
+                    f"一時的なエラーを検出したため {delay} 秒後に再試行します "
+                    f"({attempt}/{MAX_DOWNLOAD_ATTEMPTS}回目){fallback_note}: {display_label}"
+                )
+                if stop_event.wait(delay):
                     summary["cancelled"] = True
                     break
-                item = finalize_and_move(
-                    info_path=info_file,
-                    target_folder=folder,
-                    program_override=prog_override,
-                    download_root=download_root,
-                    logger=logger,
-                    auto_folder=auto_folder,
-                )
-                if item:
-                    summary["downloaded"] += 1
-                    summary["items"].append(item)
-        except DownloadCancelled:
-            summary["cancelled"] = True
-            logger.warn(f"停止リクエストにより「{display_label}」の処理を中断しました")
-            break
-        except Exception as exc:
-            summary["errors"] += 1
-            logger.error(f"{display_label} の処理中にエラー: {exc}")
-        finally:
-            summary["skipped"] += yt_stats.get("skipped", 0)
-            summary["errors"] += yt_stats.get("errors", 0)
+
             if work_dir.exists():
                 shutil.rmtree(work_dir, ignore_errors=True)
+            work_dir.mkdir(parents=True, exist_ok=True)
+
+            yt_stats: dict[str, Any] = {
+                "skipped": 0,
+                "errors": 0,
+                "transient_error": False,
+                "dr_wowza_failed": False,
+            }
+            yt_logger = _YtDlpLogger(logger, has_premium=has_premium, stats=yt_stats)
+
+            def _progress_hook(_d: dict[str, Any]) -> None:
+                if stop_event.is_set():
+                    raise DownloadCancelled()
+
+            fmt_selector = (
+                "bestaudio[format_id*=smartstream]/bestaudio/best"
+                if prefer_smartstream
+                else "bestaudio/best"
+            )
+
+            ydl_opts: dict[str, Any] = {
+                "format": fmt_selector,
+                "outtmpl": str(work_dir / "%(id)s.%(ext)s"),
+                "writeinfojson": True,
+                "writethumbnail": True,
+                "ignoreerrors": True,
+                "quiet": True,
+                "no_warnings": True,
+                "noprogress": True,
+                "retries": 5,
+                "fragment_retries": 5,
+                "file_access_retries": 3,
+                "extractor_retries": 3,
+                "sleep_interval_requests": 0.5,
+                "logger": yt_logger,
+                "progress_hooks": [_progress_hook],
+                "postprocessors": [
+                    {
+                        "key": "FFmpegMetadata",
+                        "add_chapters": True,
+                        "add_metadata": True,
+                    },
+                    {
+                        "key": "EmbedThumbnail",
+                        "already_have_thumbnail": True,
+                    },
+                ],
+            }
+            if use_archive:
+                ydl_opts["download_archive"] = str(archive_path)
+            if has_premium:
+                ydl_opts["username"] = radiko_email
+                ydl_opts["password"] = radiko_password
+
+            attempt_saved = 0
+            attempt_exception = False
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([url])
+
+                info_files = sorted(work_dir.glob("*.info.json"))
+                can_retry_now = (
+                    attempt < MAX_DOWNLOAD_ATTEMPTS
+                    and not stop_event.is_set()
+                    and bool(yt_stats.get("transient_error") or yt_stats.get("errors", 0) > 0)
+                )
+                for info_file in info_files:
+                    if stop_event.is_set():
+                        summary["cancelled"] = True
+                        break
+                    item = finalize_and_move(
+                        info_path=info_file,
+                        target_folder=folder,
+                        program_override=prog_override,
+                        download_root=download_root,
+                        logger=logger,
+                        auto_folder=auto_folder,
+                        use_archive=use_archive,
+                        will_retry=can_retry_now,
+                    )
+                    if item:
+                        attempt_saved += 1
+                        summary["downloaded"] += 1
+                        summary["items"].append(item)
+            except DownloadCancelled:
+                summary["cancelled"] = True
+                logger.warn(f"停止リクエストにより「{display_label}」の処理を中断しました")
+                break
+            except Exception as exc:
+                attempt_exception = True
+                yt_stats["errors"] = int(yt_stats.get("errors", 0)) + 1
+                if _is_transient_error(str(exc)):
+                    yt_stats["transient_error"] = True
+                logger.error(f"{display_label} の処理中にエラー: {exc}")
+            finally:
+                if work_dir.exists():
+                    shutil.rmtree(work_dir, ignore_errors=True)
+
+            if summary["cancelled"]:
+                break
+
+            is_single_ts_url = "/ts/" in url or not use_archive
+            should_retry = (
+                attempt < MAX_DOWNLOAD_ATTEMPTS
+                and not (is_single_ts_url and attempt_saved > 0)
+                and (bool(yt_stats.get("transient_error")) or (attempt_exception and attempt_saved == 0))
+            )
+            if should_retry:
+                if yt_stats.get("dr_wowza_failed"):
+                    prefer_smartstream = True
+                continue
+
+            final_skipped = int(yt_stats.get("skipped", 0))
+            final_errors = int(yt_stats.get("errors", 0))
+            break
+
+        summary["skipped"] += final_skipped
+        summary["errors"] += final_errors
 
     if on_program_change:
         on_program_change(None)
