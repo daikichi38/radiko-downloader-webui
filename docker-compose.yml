@@ -10,7 +10,7 @@ services:
     # Docker のアドレスプール枯渇回避（all predefined address pools have been fully subnetted 対策）
     network_mode: bridge
     ports:
-      - "8080:8080"
+      - "8085:8080"
     environment:
       - TZ=Asia/Tokyo
       - HOME=/tmp

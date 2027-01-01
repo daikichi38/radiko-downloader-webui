@@ -79,7 +79,7 @@ ghcr.io/<あなたのユーザー名>/radiko-downloader-webui:latest
 - 既存の `config.json` に構文エラー（カンマ抜けなど）があってもコンテナは落ちず、WebUI 上部にエラーバナーが表示されます。WebUI から番組を確認・保存すると、壊れたファイルを `config.json.broken.bak` に退避したうえで自動修復されます。
 - 旧構成で使っていた `/opt/radiko-dl/config/downloader.py` と `/opt/radiko-dl/pip-cache` は不要になります（イメージ内に `ffmpeg`・`yt-dlp`・`yt-dlp-rajiko`・`mutagen` を同梱しているため起動が高速です）。
 - `network_mode: bridge` を維持しているため、`all predefined address pools have been fully subnetted` エラーを回避できます。
-- ブラウザから `http://<NASまたはサーバーのIP>:8080` にアクセスすると WebUI が開きます。
+- ブラウザから `http://<NASまたはサーバーのIP>:8085` にアクセスすると WebUI が開きます。
 
 ---
 
