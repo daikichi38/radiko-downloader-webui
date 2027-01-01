@@ -89,6 +89,9 @@ def _serialize_settings() -> dict[str, Any]:
         "emby_url": eff_cfg["emby_url"] if env_flags["emby_url"] else raw_cfg["emby_url"],
         "has_emby_api_key": bool(eff_cfg["emby_api_key"]),
         "ntfy_url": eff_cfg["ntfy_url"] if env_flags["ntfy_url"] else raw_cfg["ntfy_url"],
+        "has_ntfy_token": bool(eff_cfg["ntfy_token"]),
+        "ntfy_user": eff_cfg["ntfy_user"] if env_flags["ntfy_user"] else raw_cfg["ntfy_user"],
+        "has_ntfy_password": bool(eff_cfg["ntfy_password"]),
         "radiko_email": eff_cfg["radiko_email"] if env_flags["radiko_email"] else raw_cfg["radiko_email"],
         "has_radiko_password": bool(eff_cfg["radiko_password"]),
         "env_overrides": env_flags,
@@ -204,6 +207,11 @@ def api_update_settings(payload: SettingsUpdate) -> dict[str, Any]:
         emby_api_key=payload.emby_api_key,
         clear_emby_api_key=payload.clear_emby_api_key,
         ntfy_url=payload.ntfy_url,
+        ntfy_token=payload.ntfy_token,
+        clear_ntfy_token=payload.clear_ntfy_token,
+        ntfy_user=payload.ntfy_user,
+        ntfy_password=payload.ntfy_password,
+        clear_ntfy_password=payload.clear_ntfy_password,
         radiko_email=payload.radiko_email,
         radiko_password=payload.radiko_password,
         clear_radiko_password=payload.clear_radiko_password,
@@ -230,6 +238,9 @@ def api_test_ntfy() -> TestActionResponse:
         cfg.get("ntfy_url", ""),
         "Radiko Downloader Test",
         "Radiko Downloader WebUI からのテスト通知です。",
+        ntfy_token=cfg.get("ntfy_token", ""),
+        ntfy_user=cfg.get("ntfy_user", ""),
+        ntfy_password=cfg.get("ntfy_password", ""),
     )
     if ok:
         log_manager.ok(msg)

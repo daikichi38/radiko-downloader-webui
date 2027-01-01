@@ -92,6 +92,11 @@ class SettingsUpdate(BaseModel):
     emby_api_key: Optional[str] = None
     clear_emby_api_key: bool = False
     ntfy_url: Optional[str] = None
+    ntfy_token: Optional[str] = None
+    clear_ntfy_token: bool = False
+    ntfy_user: Optional[str] = None
+    ntfy_password: Optional[str] = None
+    clear_ntfy_password: bool = False
     radiko_email: Optional[str] = None
     radiko_password: Optional[str] = None
     clear_radiko_password: bool = False
@@ -106,7 +111,7 @@ class SettingsUpdate(BaseModel):
             raise ValueError("実行時刻は HH:MM 形式（例: 04:30）で指定してください")
         return v
 
-    @field_validator("emby_url", "ntfy_url", "radiko_email")
+    @field_validator("emby_url", "ntfy_url", "ntfy_user", "radiko_email")
     @classmethod
     def strip_opt_str(cls, value: Optional[str]) -> Optional[str]:
         return value.strip() if value is not None else None

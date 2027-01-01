@@ -534,6 +534,14 @@
       $("embyKeyState").textContent = s.has_emby_api_key ? "設定済み（変更しない場合は空欄のまま）" : "未設定";
 
       $("settingNtfyUrl").value = s.ntfy_url || "";
+      $("settingNtfyToken").value = "";
+      $("clearNtfyToken").checked = false;
+      $("ntfyTokenState").textContent = s.has_ntfy_token ? "設定済み（変更しない場合は空欄のまま）" : "未設定";
+      $("settingNtfyUser").value = s.ntfy_user || "";
+      $("settingNtfyPassword").value = "";
+      $("clearNtfyPassword").checked = false;
+      $("ntfyPasswordState").textContent = s.has_ntfy_password ? "設定済み（変更しない場合は空欄のまま）" : "未設定";
+
       $("settingRadikoEmail").value = s.radiko_email || "";
       $("settingRadikoPassword").value = "";
       $("clearRadikoPassword").checked = false;
@@ -543,12 +551,18 @@
       $("envEmbyUrl").classList.toggle("hidden", !env.emby_url);
       $("envEmbyApiKey").classList.toggle("hidden", !env.emby_api_key);
       $("envNtfyUrl").classList.toggle("hidden", !env.ntfy_url);
+      $("envNtfyToken").classList.toggle("hidden", !env.ntfy_token);
+      $("envNtfyUser").classList.toggle("hidden", !env.ntfy_user);
+      $("envNtfyPassword").classList.toggle("hidden", !env.ntfy_password);
       $("envRadikoEmail").classList.toggle("hidden", !env.radiko_email);
       $("envRadikoPassword").classList.toggle("hidden", !env.radiko_password);
 
       $("settingEmbyUrl").disabled = Boolean(env.emby_url);
       $("settingEmbyApiKey").disabled = Boolean(env.emby_api_key);
       $("settingNtfyUrl").disabled = Boolean(env.ntfy_url);
+      $("settingNtfyToken").disabled = Boolean(env.ntfy_token);
+      $("settingNtfyUser").disabled = Boolean(env.ntfy_user);
+      $("settingNtfyPassword").disabled = Boolean(env.ntfy_password);
       $("settingRadikoEmail").disabled = Boolean(env.radiko_email);
       $("settingRadikoPassword").disabled = Boolean(env.radiko_password);
 
@@ -579,6 +593,11 @@
       emby_api_key: $("settingEmbyApiKey").disabled ? undefined : ($("settingEmbyApiKey").value.trim() || undefined),
       clear_emby_api_key: $("clearEmbyApiKey").checked,
       ntfy_url: $("settingNtfyUrl").disabled ? undefined : $("settingNtfyUrl").value.trim(),
+      ntfy_token: $("settingNtfyToken").disabled ? undefined : ($("settingNtfyToken").value.trim() || undefined),
+      clear_ntfy_token: $("clearNtfyToken").checked,
+      ntfy_user: $("settingNtfyUser").disabled ? undefined : $("settingNtfyUser").value.trim(),
+      ntfy_password: $("settingNtfyPassword").disabled ? undefined : ($("settingNtfyPassword").value.trim() || undefined),
+      clear_ntfy_password: $("clearNtfyPassword").checked,
       radiko_email: $("settingRadikoEmail").disabled ? undefined : $("settingRadikoEmail").value.trim(),
       radiko_password: $("settingRadikoPassword").disabled ? undefined : ($("settingRadikoPassword").value.trim() || undefined),
       clear_radiko_password: $("clearRadikoPassword").checked,

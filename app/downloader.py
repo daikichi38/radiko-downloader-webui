@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import importlib.metadata
 import json
 import re
@@ -325,20 +326,34 @@ def send_ntfy_notification(
     title: str,
     message: str,
     priority: str = "default",
+    *,
+    ntfy_token: str = "",
+    ntfy_user: str = "",
+    ntfy_password: str = "",
 ) -> tuple[bool, str]:
     url = ntfy_url.strip()
     if not url:
         return False, "ntfy URL が設定されていません"
 
+    headers = {
+        "Title": title.encode("ascii", errors="ignore").decode("ascii") or "Radiko Downloader",
+        "Priority": priority,
+        "Content-Type": "text/plain; charset=utf-8",
+    }
+    token = ntfy_token.strip()
+    user = ntfy_user.strip()
+    password = ntfy_password.strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif user and password:
+        raw = f"{user}:{password}".encode("utf-8")
+        headers["Authorization"] = f"Basic {base64.b64encode(raw).decode('ascii')}"
+
     req = urllib.request.Request(
         url,
         method="POST",
         data=message.encode("utf-8"),
-        headers={
-            "Title": title.encode("ascii", errors="ignore").decode("ascii") or "Radiko Downloader",
-            "Priority": priority,
-            "Content-Type": "text/plain; charset=utf-8",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -347,7 +362,17 @@ def send_ntfy_notification(
                 return True, f"ntfy 通知を送信しました (HTTP {code})"
             return False, f"ntfy から予期しない応答: HTTP {code}"
     except urllib.error.HTTPError as exc:
-        return False, f"ntfy 送信エラー: HTTP {exc.code} {exc.reason}"
+        detail = ""
+        try:
+            body = exc.read().decode("utf-8", errors="replace").strip()
+            if body:
+                detail = f" - {body[:160]}"
+        except Exception:
+            pass
+        hint = ""
+        if exc.code in (401, 403):
+            hint = "（ntfy のアクセストークンまたはユーザー名・パスワードを設定してください）"
+        return False, f"ntfy 送信エラー: HTTP {exc.code} {exc.reason}{detail}{hint}"
     except Exception as exc:
         return False, f"ntfy 接続エラー: {exc}"
 
@@ -603,7 +628,15 @@ def run_download_batch(
             for item in summary["items"][:10]:
                 lines.append(f"- {item['folder']}: {item['filename']}")
         priority = "high" if summary["errors"] > 0 and summary["downloaded"] == 0 else "default"
-        ok, msg = send_ntfy_notification(ntfy_url, "Radiko Downloader", "\n".join(lines), priority=priority)
+        ok, msg = send_ntfy_notification(
+            ntfy_url,
+            "Radiko Downloader",
+            "\n".join(lines),
+            priority=priority,
+            ntfy_token=str(cfg.get("ntfy_token") or ""),
+            ntfy_user=str(cfg.get("ntfy_user") or ""),
+            ntfy_password=str(cfg.get("ntfy_password") or ""),
+        )
         if ok:
             logger.ok(msg)
         else:

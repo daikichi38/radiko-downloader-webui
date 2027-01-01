@@ -18,6 +18,9 @@
   "emby_url": "",
   "emby_api_key": "",
   "ntfy_url": "",
+  "ntfy_token": "",
+  "ntfy_user": "",
+  "ntfy_password": "",
   "radiko_email": "",
   "radiko_password": ""
 }

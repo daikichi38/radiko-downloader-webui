@@ -269,12 +269,39 @@
 
             <div class="card">
               <h2>通知設定: ntfy（任意）</h2>
-              <p class="panel-desc">新規保存やエラー発生時に通知を送信します。</p>
+              <p class="panel-desc">新規保存やエラー発生時に通知を送信します。認証ありの self-hosted ntfy の場合はアクセストークン（推奨）またはユーザー名・パスワードを設定してください。</p>
               <div class="form-group">
                 <label for="settingNtfyUrl">ntfy トピック URL <span id="envNtfyUrl" class="pill pill-env hidden">環境変数で設定中</span></label>
-                <input id="settingNtfyUrl" class="input" type="url" placeholder="https://ntfy.sh/your-topic" />
+                <input id="settingNtfyUrl" class="input" type="url" placeholder="https://ntfy.sh/your-topic または http://<サーバーIP>:8010/radiko" />
+              </div>
+              <div class="form-group">
+                <label for="settingNtfyToken">アクセストークン（推奨・Bearer） <span id="envNtfyToken" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingNtfyToken" class="input" type="password" placeholder="tk_...（変更する場合のみ入力）" autocomplete="off" />
+                <div class="field-meta">
+                  <span id="ntfyTokenState" class="help-text">未設定</span>
+                  <label class="checkbox-inline">
+                    <input id="clearNtfyToken" type="checkbox" />
+                    保存済みトークンを削除
+                  </label>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="settingNtfyUser">ユーザー名（Basic 認証を使う場合のみ） <span id="envNtfyUser" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingNtfyUser" class="input" type="text" placeholder="トークン未設定時に使用" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="settingNtfyPassword">パスワード（Basic 認証を使う場合のみ） <span id="envNtfyPassword" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingNtfyPassword" class="input" type="password" placeholder="変更する場合のみ入力" autocomplete="off" />
+                <div class="field-meta">
+                  <span id="ntfyPasswordState" class="help-text">未設定</span>
+                  <label class="checkbox-inline">
+                    <input id="clearNtfyPassword" type="checkbox" />
+                    保存済みパスワードを削除
+                  </label>
+                </div>
               </div>
               <button id="testNtfyBtn" class="btn btn-secondary btn-sm" type="button">テスト通知を送信</button>
+              <p class="help-text">※ 設定を変更した後は先に「設定を保存」を押してからテストしてください。</p>
             </div>
 
             <div class="card">

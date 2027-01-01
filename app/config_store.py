@@ -17,6 +17,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "emby_url": "",
     "emby_api_key": "",
     "ntfy_url": "",
+    "ntfy_token": "",
+    "ntfy_user": "",
+    "ntfy_password": "",
     "radiko_email": "",
     "radiko_password": "",
 }
@@ -80,6 +83,9 @@ class ConfigStore:
             "emby_url",
             "emby_api_key",
             "ntfy_url",
+            "ntfy_token",
+            "ntfy_user",
+            "ntfy_password",
             "radiko_email",
             "radiko_password",
         ):
@@ -97,7 +103,16 @@ class ConfigStore:
 
         cfg["run_on_startup"] = bool(cfg.get("run_on_startup", True))
 
-        for str_key in ("emby_url", "emby_api_key", "ntfy_url", "radiko_email", "radiko_password"):
+        for str_key in (
+            "emby_url",
+            "emby_api_key",
+            "ntfy_url",
+            "ntfy_token",
+            "ntfy_user",
+            "ntfy_password",
+            "radiko_email",
+            "radiko_password",
+        ):
             cfg[str_key] = str(cfg.get(str_key) or "").strip()
 
         raw_programs = raw.get("programs", [])
@@ -177,6 +192,9 @@ class ConfigStore:
             "emby_url": "EMBY_URL",
             "emby_api_key": "EMBY_API_KEY",
             "ntfy_url": "NTFY_URL",
+            "ntfy_token": "NTFY_TOKEN",
+            "ntfy_user": "NTFY_USER",
+            "ntfy_password": "NTFY_PASSWORD",
             "radiko_email": "RADIKO_EMAIL",
             "radiko_password": "RADIKO_PASSWORD",
         }
@@ -191,6 +209,9 @@ class ConfigStore:
             "emby_url": bool(os.getenv("EMBY_URL", "").strip()),
             "emby_api_key": bool(os.getenv("EMBY_API_KEY", "").strip()),
             "ntfy_url": bool(os.getenv("NTFY_URL", "").strip()),
+            "ntfy_token": bool(os.getenv("NTFY_TOKEN", "").strip()),
+            "ntfy_user": bool(os.getenv("NTFY_USER", "").strip()),
+            "ntfy_password": bool(os.getenv("NTFY_PASSWORD", "").strip()),
             "radiko_email": bool(os.getenv("RADIKO_EMAIL", "").strip()),
             "radiko_password": bool(os.getenv("RADIKO_PASSWORD", "").strip()),
         }
@@ -263,6 +284,11 @@ class ConfigStore:
         emby_api_key: str | None = None,
         clear_emby_api_key: bool = False,
         ntfy_url: str | None = None,
+        ntfy_token: str | None = None,
+        clear_ntfy_token: bool = False,
+        ntfy_user: str | None = None,
+        ntfy_password: str | None = None,
+        clear_ntfy_password: bool = False,
         radiko_email: str | None = None,
         radiko_password: str | None = None,
         clear_radiko_password: bool = False,
@@ -281,6 +307,16 @@ class ConfigStore:
                 cfg["emby_api_key"] = emby_api_key
             if ntfy_url is not None:
                 cfg["ntfy_url"] = ntfy_url
+            if clear_ntfy_token:
+                cfg["ntfy_token"] = ""
+            elif ntfy_token is not None and ntfy_token != "":
+                cfg["ntfy_token"] = ntfy_token
+            if ntfy_user is not None:
+                cfg["ntfy_user"] = ntfy_user
+            if clear_ntfy_password:
+                cfg["ntfy_password"] = ""
+            elif ntfy_password is not None and ntfy_password != "":
+                cfg["ntfy_password"] = ntfy_password
             if radiko_email is not None:
                 cfg["radiko_email"] = radiko_email
             if clear_radiko_password:
