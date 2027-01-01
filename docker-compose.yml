@@ -1,0 +1,30 @@
+services:
+  radiko-downloader:
+    # 推奨: GitHub Actions で自動ビルドした GHCR イメージを使用（起動が高速）
+    # ご自身の GitHub ユーザー名/リポジトリ名（小文字）に書き換えてください
+    image: ghcr.io/daikichi38/radiko-downloader-webui:latest
+    # Portainer の「Repository」機能から直接ビルドする場合は image をコメントアウトし、下の build を有効化
+    # build: .
+    container_name: radiko-downloader
+    restart: unless-stopped
+    # Docker のアドレスプール枯渇回避（all predefined address pools have been fully subnetted 対策）
+    network_mode: bridge
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=Asia/Tokyo
+      - HOME=/tmp
+      - PUID=1000
+      - PGID=1000
+      - PORT=8080
+      - CONFIG_DIR=/config
+      - DOWNLOAD_DIR=/downloads
+      # 必要に応じて環境変数で上書き可能（空欄なら WebUI 設定 / config.json を使用）
+      # - EMBY_URL=http://192.168.1.10:8096
+      # - EMBY_API_KEY=your_emby_api_key
+      # - NTFY_URL=https://ntfy.sh/your-topic
+      # - RADIKO_EMAIL=you@example.com
+      # - RADIKO_PASSWORD=your_password
+    volumes:
+      - /opt/radiko-dl/config:/config
+      - /path/to/your/emby/radio:/downloads

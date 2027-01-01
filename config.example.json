@@ -1,0 +1,23 @@
+{
+  "run_time": "04:30",
+  "run_on_startup": true,
+  "programs": [
+    {
+      "url": "https://radiko.jp/r_seasons/10030978",
+      "folder": "エイスケとEscape",
+      "program_name": "",
+      "enabled": true
+    },
+    {
+      "url": "https://radiko.jp/r_seasons/10031216",
+      "folder": "髙橋塁のRui’s ROOM",
+      "program_name": "",
+      "enabled": true
+    }
+  ],
+  "emby_url": "",
+  "emby_api_key": "",
+  "ntfy_url": "",
+  "radiko_email": "",
+  "radiko_password": ""
+}

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+config/
+downloads/
+*.m4a
+*.aac
+*.mp4
+*.tmp
+*.log
+archive.txt
+state.json
+.DS_Store
+Thumbs.db

@@ -1,0 +1,13 @@
+.git
+.github
+__pycache__
+*.py[cod]
+.venv
+venv
+.env
+config
+downloads
+*.m4a
+*.aac
+*.log
+README.md

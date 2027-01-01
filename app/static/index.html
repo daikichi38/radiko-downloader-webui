@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Radiko Downloader WebUI</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+              <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+              <circle cx="12" cy="12" r="2" />
+              <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+              <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+            </svg>
+          </div>
+          <div>
+            <h1>Radiko Downloader</h1>
+            <p class="subtitle">Emby オーディオブック向け自動保存・管理</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="statusBadge" class="badge badge-idle">待機中</span>
+          <button id="runNowBtn" class="btn btn-primary" type="button">
+            今すぐ全件チェック
+          </button>
+          <button id="stopBtn" class="btn btn-danger hidden" type="button">
+            停止リクエスト
+          </button>
+        </div>
+      </header>
+
+      <div id="configErrorBanner" class="alert alert-error hidden" role="alert">
+        <strong>設定ファイルの読み込みエラー:</strong>
+        <span id="configErrorText"></span>
+        <span class="alert-hint">（WebUIから保存すると破損ファイルのバックアップを作成して自動修復します）</span>
+      </div>
+
+      <section class="stats-grid" aria-label="ステータス概要">
+        <div class="stat-card">
+          <div class="stat-label">登録番組（有効 / 合計）</div>
+          <div id="statPrograms" class="stat-value">- / -</div>
+          <div id="statCurrent" class="stat-sub">現在処理なし</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">次回自動実行（JST）</div>
+          <div id="statNextRun" class="stat-value">-</div>
+          <div id="statScheduleSub" class="stat-sub">毎日 --:--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">保存済みファイル</div>
+          <div id="statFiles" class="stat-value">-</div>
+          <div id="statSize" class="stat-sub">- MB</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">最終実行</div>
+          <div id="statLastRun" class="stat-value stat-value-sm">未実行</div>
+          <div id="statLastSummary" class="stat-sub">-</div>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="管理メニュー">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="programs" type="button">番組管理</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="downloads" type="button">保存ファイル / アーカイブ</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="logs" type="button">実行ログ</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="settings" type="button">設定</button>
+      </nav>
+
+      <main class="main-content">
+        <!-- 番組管理タブ -->
+        <section id="tab-programs" class="tab-panel active" role="tabpanel">
+          <div class="panel-header">
+            <div>
+              <h2>登録番組一覧</h2>
+              <p class="panel-desc">radiko シーズンページ URL を登録すると、毎日指定時刻に未取得の放送回を <code>.m4a</code> で保存します。</p>
+            </div>
+            <button id="addProgramBtn" class="btn btn-primary" type="button">＋ 番組を追加</button>
+          </div>
+
+          <div id="programList" class="program-list">
+            <div class="empty-state">読み込み中...</div>
+          </div>
+        </section>
+
+        <!-- 保存ファイル / アーカイブタブ -->
+        <section id="tab-downloads" class="tab-panel" role="tabpanel">
+          <div class="split-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>保存済みファイル</h2>
+                  <p class="panel-desc"><code>/downloads</code> 配下の音声ファイル一覧</p>
+                </div>
+                <div class="inline-controls">
+                  <select id="downloadFolderFilter" class="input input-sm" aria-label="フォルダで絞り込み">
+                    <option value="">すべてのフォルダ</option>
+                  </select>
+                  <button id="refreshDownloadsBtn" class="btn btn-secondary btn-sm" type="button">更新</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>フォルダ</th>
+                      <th>ファイル名</th>
+                      <th class="num">サイズ</th>
+                      <th>更新日時</th>
+                    </tr>
+                  </thead>
+                  <tbody id="downloadsTableBody">
+                    <tr><td colspan="4" class="empty-cell">読み込み中...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>ダウンロード済みアーカイブ</h2>
+                  <p class="panel-desc"><code>archive.txt</code> — 行を削除すると次回チェック時に再取得対象になります</p>
+                </div>
+                <span id="archiveCount" class="pill">0 件</span>
+              </div>
+              <div class="search-row">
+                <input id="archiveSearchInput" class="input input-sm" type="search" placeholder="IDやキーワードで検索..." />
+                <button id="refreshArchiveBtn" class="btn btn-secondary btn-sm" type="button">更新</button>
+              </div>
+              <div id="archiveList" class="archive-list">
+                <div class="empty-state">読み込み中...</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 実行ログタブ -->
+        <section id="tab-logs" class="tab-panel" role="tabpanel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>実行ログ</h2>
+                <p class="panel-desc">実行中は自動で最新ログを取得します（<code>app.log</code> にも保存）</p>
+              </div>
+              <div class="inline-controls">
+                <select id="logLevelFilter" class="input input-sm" aria-label="ログレベル絞り込み">
+                  <option value="ALL">すべて</option>
+                  <option value="OK">OK</option>
+                  <option value="INFO">INFO</option>
+                  <option value="SKIP">SKIP</option>
+                  <option value="WARN">WARN</option>
+                  <option value="ERROR">ERROR</option>
+                </select>
+                <label class="checkbox-inline">
+                  <input id="autoScrollToggle" type="checkbox" checked />
+                  自動スクロール
+                </label>
+                <button id="refreshLogsBtn" class="btn btn-secondary btn-sm" type="button">再読込</button>
+                <button id="clearLogsBtn" class="btn btn-ghost btn-sm" type="button">クリア</button>
+              </div>
+            </div>
+            <div id="logConsole" class="log-console" role="log" aria-live="polite">
+              <div class="log-empty">ログを読み込み中...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 設定タブ -->
+        <section id="tab-settings" class="tab-panel" role="tabpanel">
+          <form id="settingsForm" class="settings-grid">
+            <div class="card">
+              <h2>スケジュール設定</h2>
+              <div class="form-group">
+                <label for="settingRunTime">毎日の自動実行時刻（JST）</label>
+                <input id="settingRunTime" class="input" type="time" required />
+                <p class="help-text">コンテナの再起動なしで即座に反映されます。</p>
+              </div>
+              <div class="form-group">
+                <label class="checkbox-label">
+                  <input id="settingRunOnStartup" type="checkbox" />
+                  <span>コンテナ起動時に自動チェックを実行する</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Emby 連携（任意）</h2>
+              <p class="panel-desc">新規ファイル保存後にライブラリスキャンを自動実行します。</p>
+              <div class="form-group">
+                <label for="settingEmbyUrl">Emby URL <span id="envEmbyUrl" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingEmbyUrl" class="input" type="url" placeholder="http://192.168.1.10:8096" />
+              </div>
+              <div class="form-group">
+                <label for="settingEmbyApiKey">Emby API キー <span id="envEmbyApiKey" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingEmbyApiKey" class="input" type="password" placeholder="変更する場合のみ入力" autocomplete="off" />
+                <div class="field-meta">
+                  <span id="embyKeyState" class="help-text">未設定</span>
+                  <label class="checkbox-inline">
+                    <input id="clearEmbyApiKey" type="checkbox" />
+                    保存済みキーを削除
+                  </label>
+                </div>
+              </div>
+              <button id="testEmbyBtn" class="btn btn-secondary btn-sm" type="button">Emby スキャンをテスト</button>
+            </div>
+
+            <div class="card">
+              <h2>通知設定: ntfy（任意）</h2>
+              <p class="panel-desc">新規保存やエラー発生時に通知を送信します。</p>
+              <div class="form-group">
+                <label for="settingNtfyUrl">ntfy トピック URL <span id="envNtfyUrl" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingNtfyUrl" class="input" type="url" placeholder="https://ntfy.sh/your-topic" />
+              </div>
+              <button id="testNtfyBtn" class="btn btn-secondary btn-sm" type="button">テスト通知を送信</button>
+            </div>
+
+            <div class="card">
+              <h2>radiko プレミアム（任意）</h2>
+              <p class="panel-desc">エリアフリー・タイムフリー30を利用する場合のみ設定してください。</p>
+              <div class="form-group">
+                <label for="settingRadikoEmail">メールアドレス <span id="envRadikoEmail" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingRadikoEmail" class="input" type="email" placeholder="example@example.com" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="settingRadikoPassword">パスワード <span id="envRadikoPassword" class="pill pill-env hidden">環境変数で設定中</span></label>
+                <input id="settingRadikoPassword" class="input" type="password" placeholder="変更する場合のみ入力" autocomplete="off" />
+                <div class="field-meta">
+                  <span id="radikoPwState" class="help-text">未設定</span>
+                  <label class="checkbox-inline">
+                    <input id="clearRadikoPassword" type="checkbox" />
+                    保存済みパスワードを削除
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card card-full">
+              <div class="save-bar">
+                <p class="help-text">※ 設定は <code>config.json</code> にアトミック保存されるため、手動編集時のJSON破損を防ぎます。</p>
+                <button id="saveSettingsBtn" class="btn btn-primary" type="submit">設定を保存</button>
+              </div>
+            </div>
+
+            <div class="card card-full">
+              <h2>システム情報</h2>
+              <dl id="systemVersions" class="kv-grid"></dl>
+              <div class="path-info">
+                <span>設定ファイル: <code id="sysConfigPath">-</code></span>
+                <span>保存先ディレクトリ: <code id="sysDownloadDir">-</code></span>
+              </div>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- 番組追加・編集モーダル -->
+    <div id="programModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-backdrop" data-close-modal="true"></div>
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3 id="modalTitle">番組を追加</h3>
+          <button class="icon-btn" type="button" aria-label="閉じる" data-close-modal="true">×</button>
+        </div>
+        <form id="programForm">
+          <input id="programIdInput" type="hidden" />
+          <div class="form-group">
+            <label for="programUrlInput">radiko URL <span class="req">*</span></label>
+            <div class="input-with-btn">
+              <input id="programUrlInput" class="input" type="url" required placeholder="https://radiko.jp/r_seasons/10030978" />
+              <button id="probeUrlBtn" class="btn btn-secondary" type="button">情報取得</button>
+            </div>
+            <p id="probeResultText" class="help-text">シーズンURLを入力して「情報取得」を押すと番組名を自動取得できます。</p>
+          </div>
+
+          <div class="form-group">
+            <label for="programFolderInput">保存先フォルダ名 <span class="req">*</span></label>
+            <input id="programFolderInput" class="input" type="text" required maxlength="120" placeholder="例: エイスケとEscape" />
+            <p class="help-text"><code>/downloads/&lt;フォルダ名&gt;/</code> に保存されます。禁止文字は自動で <code>_</code> に変換されます。</p>
+          </div>
+
+          <div class="form-group">
+            <label for="programNameInput">番組名オーバーライド（任意）</label>
+            <input id="programNameInput" class="input" type="text" maxlength="120" placeholder="空欄の場合は radiko の番組情報を自動使用" />
+            <p class="help-text">ファイル名と MP4 アルバムタグ（Emby 表示名）に使用されます。</p>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input id="programEnabledInput" type="checkbox" checked />
+              <span>自動ダウンロードを有効にする</span>
+            </label>
+          </div>
+
+          <div class="modal-footer">
+            <button class="btn btn-secondary" type="button" data-close-modal="true">キャンセル</button>
+            <button id="saveProgramBtn" class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
