@@ -417,9 +417,26 @@ code {
 
 .adhoc-url-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 8px;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
   margin-bottom: 10px;
+  align-items: stretch;
+}
+
+.adhoc-textarea {
+  resize: vertical;
+  min-height: 82px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.adhoc-url-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: flex-start;
+  min-width: 170px;
 }
 
 .adhoc-options-grid {
@@ -930,6 +947,9 @@ code {
   }
   .adhoc-url-row {
     grid-template-columns: 1fr;
+  }
+  .adhoc-url-actions {
+    min-width: 0;
   }
   .adhoc-check-wrap {
     padding-bottom: 0;

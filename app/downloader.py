@@ -81,16 +81,62 @@ class _YtDlpLogger:
         self._logger.error(text)
 
 
-def extract_jst_date_str(info: dict[str, Any]) -> str:
-    """UTC timestamp を日本時間 (+9h) に変換して YYYYMMDD を確定する。"""
+def extract_jst_datetime_parts(info: dict[str, Any]) -> dict[str, str]:
+    """UTC timestamp 等を日本時間 (+9h) に変換し、日付・時刻パーツを返す。"""
     ts = info.get("timestamp") or info.get("release_timestamp")
     if ts:
-        return datetime.fromtimestamp(float(ts), tz=JST).strftime("%Y%m%d")
+        dt = datetime.fromtimestamp(float(ts), tz=JST)
+        return {
+            "yyyymmdd": dt.strftime("%Y%m%d"),
+            "yyyy": dt.strftime("%Y"),
+            "mmdd": dt.strftime("%m%d"),
+            "iso_date": dt.strftime("%Y-%m-%d"),
+            "hhmm": dt.strftime("%H%M"),
+            "time_colon": dt.strftime("%H:%M"),
+        }
+
+    # radiko のタイムフリー URL / ID から YYYYMMDDHHMMSS をフォールバック抽出
+    for candidate_key in ("webpage_url", "original_url", "url", "id"):
+        raw = str(info.get(candidate_key) or "")
+        match = re.search(r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})\d{2}(?:$|\D)", raw)
+        if match:
+            yyyy, mm, dd, hh, mi = match.groups()
+            return {
+                "yyyymmdd": f"{yyyy}{mm}{dd}",
+                "yyyy": yyyy,
+                "mmdd": f"{mm}{dd}",
+                "iso_date": f"{yyyy}-{mm}-{dd}",
+                "hhmm": f"{hh}{mi}",
+                "time_colon": f"{hh}:{mi}",
+            }
+
     for key in ("release_date", "upload_date"):
         val = info.get(key)
         if val and re.match(r"^\d{8}$", str(val)):
-            return str(val)
-    return now_jst().strftime("%Y%m%d")
+            s = str(val)
+            return {
+                "yyyymmdd": s,
+                "yyyy": s[:4],
+                "mmdd": s[4:8],
+                "iso_date": f"{s[:4]}-{s[4:6]}-{s[6:8]}",
+                "hhmm": "",
+                "time_colon": "",
+            }
+
+    dt = now_jst()
+    return {
+        "yyyymmdd": dt.strftime("%Y%m%d"),
+        "yyyy": dt.strftime("%Y"),
+        "mmdd": dt.strftime("%m%d"),
+        "iso_date": dt.strftime("%Y-%m-%d"),
+        "hhmm": "",
+        "time_colon": "",
+    }
+
+
+def extract_jst_date_str(info: dict[str, Any]) -> str:
+    """UTC timestamp を日本時間 (+9h) に変換して YYYYMMDD を確定する。"""
+    return extract_jst_datetime_parts(info)["yyyymmdd"]
 
 
 def finalize_and_move(
@@ -138,13 +184,19 @@ def finalize_and_move(
     program_name = sanitize_filename(str(raw_program))
     episode_title = str(info.get("title") or program_name)
 
-    yyyymmdd = extract_jst_date_str(info)
-    yyyy = yyyymmdd[:4]
-    mmdd = yyyymmdd[4:8]
-    iso_date = f"{yyyy}-{yyyymmdd[4:6]}-{yyyymmdd[6:8]}"
+    dt_parts = extract_jst_datetime_parts(info)
+    yyyy = dt_parts["yyyy"]
+    mmdd = dt_parts["mmdd"]
+    iso_date = dt_parts["iso_date"]
+    hhmm = dt_parts["hhmm"]
+    time_colon = dt_parts["time_colon"]
 
-    tagged_title = f"{iso_date} {episode_title}"
-    out_filename = f"S{yyyy}E{mmdd}.{program_name}_{iso_date}.m4a"
+    if hhmm:
+        tagged_title = f"{iso_date} {time_colon} {episode_title}"
+        out_filename = f"S{yyyy}E{mmdd}.{program_name}_{iso_date}_{hhmm}.m4a"
+    else:
+        tagged_title = f"{iso_date} {episode_title}"
+        out_filename = f"S{yyyy}E{mmdd}.{program_name}_{iso_date}.m4a"
     resolved_folder = str(raw_program) if (auto_folder or not target_folder.strip()) else target_folder
     safe_folder = sanitize_filename(resolved_folder)
     dest_dir = download_root / safe_folder
@@ -458,19 +510,28 @@ def probe_program_url(url: str, cfg: dict[str, Any]) -> dict[str, Any]:
         series = str(info.get("series") or info.get("album") or title).strip()
         entries = info.get("entries")
         release_date = ""
+        release_time = ""
         if isinstance(entries, list):
             episode_count = len([e for e in entries if e])
         else:
             episode_count = 1
-            if info.get("timestamp") or info.get("release_timestamp") or info.get("release_date") or info.get("upload_date"):
-                ymd = extract_jst_date_str(info)
-                release_date = f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
+            if (
+                info.get("timestamp")
+                or info.get("release_timestamp")
+                or info.get("release_date")
+                or info.get("upload_date")
+                or info.get("id")
+            ):
+                parts = extract_jst_datetime_parts(info)
+                release_date = parts["iso_date"]
+                release_time = parts["time_colon"]
         suggested = sanitize_filename(series or title) if (series or title) else ""
         return {
             "ok": True,
             "title": title,
             "series": series,
             "release_date": release_date,
+            "release_time": release_time,
             "episode_count": episode_count,
             "suggested_folder": suggested,
             "error": "",

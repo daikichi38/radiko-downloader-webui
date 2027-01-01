@@ -121,24 +121,18 @@ class ProbeResponse(BaseModel):
     title: str = ""
     series: str = ""
     release_date: str = ""
+    release_time: str = ""
     episode_count: int = 0
     suggested_folder: str = ""
     error: str = ""
 
 
 class AdhocDownloadRequest(BaseModel):
-    url: str = Field(..., min_length=1, max_length=500)
+    url: Optional[str] = Field(default=None, max_length=500)
+    urls: list[str] = Field(default_factory=list, max_length=100)
     folder: str = Field(default="", max_length=120)
     program_name: str = Field(default="", max_length=120)
     use_archive: bool = Field(default=False)
-
-    @field_validator("url")
-    @classmethod
-    def validate_url(cls, value: str) -> str:
-        v = value.strip()
-        if not (v.startswith("https://") or v.startswith("http://")):
-            raise ValueError("URLは http:// または https:// で始めてください")
-        return v
 
     @field_validator("folder")
     @classmethod
@@ -152,6 +146,28 @@ class AdhocDownloadRequest(BaseModel):
     @classmethod
     def strip_program_name(cls, value: str) -> str:
         return value.strip()
+
+    def get_clean_urls(self) -> list[str]:
+        candidates: list[str] = []
+        if self.urls:
+            candidates.extend(self.urls)
+        if self.url:
+            candidates.append(self.url)
+
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for raw in candidates:
+            u = str(raw or "").strip()
+            if not u:
+                continue
+            if not (u.startswith("https://") or u.startswith("http://")):
+                raise ValueError(f"無効なURLです（http:// または https:// で始めてください）: {u}")
+            if u not in seen:
+                seen.add(u)
+                cleaned.append(u)
+        if not cleaned:
+            raise ValueError("ダウンロードするURLを1件以上入力してください")
+        return cleaned
 
 
 class ArchiveDeleteRequest(BaseModel):

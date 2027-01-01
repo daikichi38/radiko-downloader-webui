@@ -156,7 +156,7 @@ class DownloadScheduler:
     def trigger_adhoc(
         self,
         *,
-        url: str,
+        urls: list[str],
         folder: str = "",
         program_name: str = "",
         use_archive: bool = False,
@@ -165,32 +165,39 @@ class DownloadScheduler:
             if self._running:
                 return False, "現在ダウンロード処理を実行中です。完了または停止後に再実行してください。"
 
+            clean_urls = [str(u).strip() for u in urls if str(u).strip()]
+            if not clean_urls:
+                return False, "ダウンロードするURLを1件以上指定してください"
+
             cfg = self._store.get_effective_config()
-            clean_url = url.strip()
             clean_folder = folder.strip()
-            item = {
-                "id": "adhoc",
-                "url": clean_url,
-                "folder": clean_folder,
-                "program_name": program_name.strip(),
-                "auto_folder": not bool(clean_folder),
-                "use_archive": bool(use_archive),
-            }
+            clean_program_name = program_name.strip()
+            items = [
+                {
+                    "id": f"adhoc-{idx}",
+                    "url": u,
+                    "folder": clean_folder,
+                    "program_name": clean_program_name,
+                    "auto_folder": not bool(clean_folder),
+                    "use_archive": bool(use_archive),
+                }
+                for idx, u in enumerate(clean_urls, start=1)
+            ]
 
             self._running = True
             self._cancel_run_event.clear()
             self._current_mode = "adhoc"
-            self._current_program = clean_folder or clean_url
+            self._current_program = clean_folder or clean_urls[0]
             self._started_at = now_jst().strftime("%Y-%m-%d %H:%M:%S")
 
             self._worker_thread = threading.Thread(
                 target=self._run_worker,
-                args=([item], cfg, "adhoc"),
+                args=(items, cfg, "adhoc"),
                 name="radiko-worker",
                 daemon=True,
             )
             self._worker_thread.start()
-            return True, f"単発ダウンロードを開始しました（{clean_folder or clean_url}）"
+            return True, f"単発ダウンロードを開始しました（{len(items)}件）"
 
     def _run_worker(self, programs: list[dict[str, Any]], cfg: dict[str, Any], mode: RunMode) -> None:
         summary: dict[str, Any] = {}

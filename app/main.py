@@ -165,16 +165,21 @@ def api_run(payload: RunRequest | None = None) -> dict[str, Any]:
 
 @app.post("/api/download-once")
 def api_download_once(payload: AdhocDownloadRequest) -> dict[str, Any]:
+    try:
+        urls = payload.get_clean_urls()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     ok, msg = scheduler.trigger_adhoc(
-        url=payload.url,
+        urls=urls,
         folder=payload.folder,
         program_name=payload.program_name,
         use_archive=payload.use_archive,
     )
     if not ok:
         raise HTTPException(status_code=409, detail=msg)
-    log_manager.info(f"単発ダウンロードを受け付けました: {payload.folder or '(自動)'} ({payload.url})")
-    return {"ok": True, "message": msg}
+    log_manager.info(f"単発ダウンロードを受け付けました: {len(urls)}件 / フォルダ={payload.folder or '(自動)'}")
+    return {"ok": True, "message": msg, "count": len(urls)}
 
 
 @app.post("/api/stop")

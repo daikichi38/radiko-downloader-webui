@@ -268,29 +268,52 @@
     }
   }
 
+  function parseAdhocUrls(rawText) {
+    const tokens = String(rawText || "").split(/[\r\n\s,]+/);
+    const seen = new Set();
+    const urls = [];
+    for (const tok of tokens) {
+      const u = tok.trim();
+      if (!u || seen.has(u)) continue;
+      seen.add(u);
+      urls.push(u);
+    }
+    return urls;
+  }
+
+  function updateAdhocUrlCount() {
+    const urls = parseAdhocUrls($("adhocUrlsInput").value);
+    $("adhocUrlCount").textContent = `${urls.length} 件`;
+  }
+
   async function handleAdhocProbe() {
-    const url = $("adhocUrlInput").value.trim();
-    if (!url) {
+    const urls = parseAdhocUrls($("adhocUrlsInput").value);
+    if (!urls.length) {
       showToast("先に URL を入力してください", "warn");
       return;
     }
+    const firstUrl = urls[0];
     const btn = $("adhocProbeBtn");
     btn.disabled = true;
     btn.textContent = "取得中...";
-    $("adhocProbeText").textContent = "radiko から番組情報を取得しています...";
+    $("adhocProbeText").textContent = "radiko から先頭 URL の番組情報を取得しています...";
     try {
       const res = await api("/api/programs/probe", {
         method: "POST",
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: firstUrl }),
       });
       if (res.ok) {
         if (!$("adhocFolderInput").value.trim() && res.suggested_folder) {
           $("adhocFolderInput").value = res.suggested_folder;
         }
         const label = res.title || res.series || "取得完了";
-        const datePart = res.release_date ? ` / 放送日: ${res.release_date}` : "";
+        const dtStr = res.release_date
+          ? (res.release_time ? `${res.release_date} ${res.release_time}` : res.release_date)
+          : "";
+        const datePart = dtStr ? ` / 放送日時: ${dtStr}` : "";
+        const multiPart = urls.length > 1 ? `（指定URL: 計${urls.length}件）` : "";
         const countPart = res.episode_count > 1 ? ` / 検出エピソード数: ${res.episode_count}` : "";
-        $("adhocProbeText").textContent = `取得成功: ${label}${datePart}${countPart}`;
+        $("adhocProbeText").textContent = `取得成功: ${label}${datePart}${countPart}${multiPart}`;
         showToast("番組情報を取得しました");
       } else {
         $("adhocProbeText").textContent = `取得失敗: ${res.error}`;
@@ -301,19 +324,24 @@
       showToast(err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.textContent = "情報取得";
+      btn.textContent = "先頭URLを確認";
     }
   }
 
   async function handleAdhocDownload(e) {
     e.preventDefault();
-    const url = $("adhocUrlInput").value.trim();
-    if (!url) {
-      showToast("URL を入力してください", "warn");
+    const urls = parseAdhocUrls($("adhocUrlsInput").value);
+    if (!urls.length) {
+      showToast("URL を1件以上入力してください", "warn");
+      return;
+    }
+    const invalid = urls.find((u) => !(u.startsWith("https://") || u.startsWith("http://")));
+    if (invalid) {
+      showToast(`無効なURLが含まれています: ${invalid}`, "error");
       return;
     }
     const payload = {
-      url,
+      urls,
       folder: $("adhocFolderInput").value.trim(),
       program_name: $("adhocProgramNameInput").value.trim(),
       use_archive: $("adhocUseArchiveInput").checked,
@@ -327,8 +355,9 @@
         body: JSON.stringify(payload),
       });
       showToast(res.message);
-      $("adhocUrlInput").value = "";
-      $("adhocProbeText").textContent = "単発ダウンロードを開始しました。進捗は「実行ログ」タブで確認できます。";
+      $("adhocUrlsInput").value = "";
+      updateAdhocUrlCount();
+      $("adhocProbeText").textContent = `${urls.length}件の単発ダウンロードを開始しました。進捗は「実行ログ」タブで確認できます。`;
       await loadStatus();
       switchTab("logs");
     } catch (err) {
@@ -598,6 +627,7 @@
       }
     });
 
+    $("adhocUrlsInput").addEventListener("input", updateAdhocUrlCount);
     $("adhocProbeBtn").addEventListener("click", handleAdhocProbe);
     $("adhocForm").addEventListener("submit", handleAdhocDownload);
 
